@@ -1,0 +1,31 @@
+name: cutmix-mps-bench
+on:
+  push:
+    branches: [bench/cutmix-mps]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install torch==2.16.0 "kornia_rs>=0.2.0" numpy
+      - run: python -c 'import torch; assert torch.backends.mps.is_available(); x = torch.ones(2, device="mps"); assert (x + x).sum().item() == 4'
+      - shell: bash  # sets pipefail, so a crash is not hidden by tee
+        run: |
+          git worktree add --detach ../base 3948f8c920315d40fde11adc547347e8cda76ab9
+          sysctl -n machdep.cpu.brand_string
+          for round in 1 2 3 4 5; do
+            PYTHONPATH=../base python .github/cutmix_bench.py base mps,cpu | tee -a results.csv
+            PYTHONPATH=. python .github/cutmix_bench.py branch mps,cpu | tee -a results.csv
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cutmix-mps
+          path: results.csv
